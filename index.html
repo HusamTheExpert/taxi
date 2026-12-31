@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' 'unsafe-inline';style-src 'unsafe-inline';img-src 'self'">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#f5b700">
+<title>مكتب التكسي</title>
+<style>
+:root{--bg:#eef0f2;--card:#fff;--ink:#1d2530;--mut:#647080;--line:#d9dee4;--taxi:#f5b700;--red:#c62f2f;--green:#197a4b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141a22;--card:#1e2733;--ink:#eef1f5;--mut:#9aa6b5;--line:#323d4c;--red:#ff7b72;--green:#5fd39a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#141a22;--card:#1e2733;--ink:#eef1f5;--mut:#9aa6b5;--line:#323d4c;--red:#ff7b72;--green:#5fd39a;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif}
+main{max-width:520px;margin:auto;padding:0 14px 96px}
+header{background:var(--taxi);color:#1d2530;margin:0 -14px 14px;padding:14px 16px;border-bottom:8px solid transparent;border-image:repeating-linear-gradient(90deg,#1d2530 0 12px,#f5b700 12px 24px) 8}
+h1{margin:0;font-size:1.4rem}h2{font-size:1.05rem;margin:18px 0 8px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 14px}
+button.main{background:var(--taxi);border-color:var(--taxi);color:#1d2530;font-weight:700}
+button:disabled{opacity:.5}
+input,select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+label{display:block;margin-bottom:10px;font-size:.9rem;color:var(--mut)}
+.item{background:var(--card);border-bottom:1px solid var(--line);padding:10px 12px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.mut{color:var(--mut);font-size:.88rem}.red{color:var(--red)}.green{color:var(--green)}
+.plate{display:inline-block;direction:ltr;background:var(--taxi);color:#1d2530;border:2px solid #1d2530;border-radius:5px;padding:0 8px;font-weight:700}
+.acts{display:flex;gap:6px;margin-top:6px}.acts button{padding:2px 10px;font-size:.85rem}
+.bar{height:10px;border-radius:5px;background:var(--green);margin-top:4px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;border:0;border-radius:0;padding:12px 2px;font-size:.85rem;border-top:4px solid transparent}
+nav button[aria-current=page]{border-top-color:var(--taxi);font-weight:700}
+dialog{background:var(--bg);color:var(--ink);border:0;border-radius:12px;width:min(92vw,440px);padding:16px}
+dialog::backdrop{background:#0008}
+#msg{min-height:1.6em;color:var(--red);font-size:.9rem}
+</style></head><body>
+<main><header><h1>مكتب التكسي</h1></header><div id="msg" role="status">جارٍ تحميل البيانات…</div><div id="view"></div></main>
+<nav id="nav"></nav><dialog id="dlg"></dialog>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const D={cars:[],drivers:[],pays:[],exps:[]};
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+let tab='home',month=today().slice(0,7),ready=false,store;
+const money=c=>'<bdi dir="ltr">'+(c<0?'-':'')+'$'+(Math.abs(c)/100).toFixed(2)+'</bdi>';
+const sum=a=>a.reduce((t,x)=>t+Math.round(x.amount*100),0);
+const find=(k,id)=>D[k].find(x=>x.id===id);
+const plate=id=>'<span class="plate">'+esc(find('cars',id)?.plate||'محذوفة')+'</span>';
+const dname=id=>esc(find('drivers',id)?.name||'محذوف');
+const soon=d=>d&&(new Date(d)-new Date(today()))/864e5<=30;
+const F={
+cars:['سيارة',[['plate','رقم اللوحة'],['model','نوع السيارة'],['year','السنة','number'],['status','الحالة',['تعمل','في التصليح','متوقفة']]]],
+drivers:['سائق',[['name','اسم السائق'],['phone','الهاتف','tel'],['license','رقم الرخصة'],['expiry','انتهاء الرخصة','date']]],
+pays:['دفعة',[['date','التاريخ','date'],['driver','السائق','drivers'],['car','السيارة','cars'],['amount','المبلغ ($)','number'],['status','حالة الدفع',['مدفوع','غير مدفوع']],['note','ملاحظة']]],
+exps:['مصروف',[['date','التاريخ','date'],['car','السيارة','cars'],['type','النوع',['وقود','تصليح','تأمين','ضريبة','أخرى']],['amount','المبلغ ($)','number'],['note','ملاحظة']]]};
+const add=k=>`<button class="main" data-add="${k}" ${ready?'':'disabled'}>إضافة ${F[k][0]}</button>`;
+function item(k,x){
+ let h='';
+ if(k==='cars')h=`<div class="row"><span class="plate">${esc(x.plate)}</span><span class="${x.status==='تعمل'?'green':'red'}">${esc(x.status)}</span></div><div class="mut">${esc(x.model)} ${esc(x.year)}</div>`;
+ if(k==='drivers')h=`<b>${esc(x.name)}</b><div class="mut"><bdi dir="ltr">${esc(x.phone)}</bdi>، رخصة ${esc(x.license)}</div><div class="${soon(x.expiry)?'red':'mut'}">تنتهي: ${esc(x.expiry||'غير محدد')}</div>`;
+ if(k==='pays')h=`<div class="row"><b>${dname(x.driver)}</b><b class="${x.status==='مدفوع'?'green':'red'}">${money(sum([x]))}</b></div><div class="row mut">${plate(x.car)}<span>${esc(x.date)}، ${esc(x.status)}</span></div><div class="mut">${esc(x.note)}</div>`;
+ if(k==='exps')h=`<div class="row"><b>${esc(x.type)}</b><b>${money(sum([x]))}</b></div><div class="row mut">${plate(x.car)}<span>${esc(x.date)}</span></div><div class="mut">${esc(x.note)}</div>`;
+ const pay=k==='pays'&&x.status!=='مدفوع'?`<button data-paid="${x.id}">تم الدفع</button>`:'';
+ return `<div class="item">${h}<div class="acts">${pay}<button data-edit="${k}:${x.id}">تعديل</button></div></div>`;
+}
+function list(k){
+ const a=[...D[k]].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+ return `<div class="row"><h2>${{cars:'السيارات',drivers:'السائقون',pays:'الدفعات',exps:'المصروفات'}[k]}</h2>${add(k)}</div>`+(a.map(x=>item(k,x)).join('')||'<p class="mut">لا توجد سجلات بعد. اضغط زر الإضافة.</p>');
+}
+const inMonth=k=>D[k].filter(x=>x.date.startsWith(month));
+const paid=a=>sum(a.filter(x=>x.status==='مدفوع')),owed=a=>sum(a.filter(x=>x.status!=='مدفوع'));
+function home(){
+ const p=inMonth('pays'),bad=D.drivers.filter(d=>soon(d.expiry));
+ return `<h2>هذا الشهر</h2><div class="item row"><span>المقبوض</span><b class="green">${money(paid(p))}</b></div><div class="item row"><span>المصروفات</span><b>${money(sum(inMonth('exps')))}</b></div><div class="item row"><span>كل الديون</span><b class="red">${money(owed(D.pays))}</b></div>
+ <h2>تسجيل سريع</h2><div class="acts">${add('pays')}${add('exps')}</div>`+(bad.length?'<h2 class="red">رخص منتهية أو قاربت على الانتهاء</h2>'+bad.map(d=>item('drivers',d)).join(''):'');
+}
+function report(){
+ const r=D.cars.map(c=>{const p=inMonth('pays').filter(x=>x.car===c.id),e=sum(inMonth('exps').filter(x=>x.car===c.id));return{c,in:paid(p),out:owed(p),e,net:paid(p)-e}});
+ const top=r.slice(0,15),max=Math.max(1,...top.map(x=>Math.abs(x.net)));
+ return `<h2>الملخص الشهري</h2><label>الشهر<input type="month" id="month" value="${month}"></label>`+
+ r.map(x=>`<div class="item">${plate(x.c.id)}<div class="row"><span>المقبوض</span>${money(x.in)}</div><div class="row"><span>غير المدفوع</span><span class="red">${money(x.out)}</span></div><div class="row"><span>المصروفات</span>${money(x.e)}</div><div class="row"><b>الربح</b><b class="${x.net<0?'red':'green'}">${money(x.net)}</b></div></div>`).join('')+
+ `<h2>رسم الربح (أول 15 سيارة)</h2>`+top.map(x=>`<div class="item"><div class="row">${plate(x.c.id)}${money(x.net)}</div><div class="bar" style="width:${Math.abs(x.net)/max*100}%;${x.net<0?'background:var(--red)':''}"></div></div>`).join('')+
+ `<h2>ديون السائقين (كل الفترات)</h2>`+D.drivers.map(d=>{const p=D.pays.filter(x=>x.driver===d.id);return `<div class="item"><b>${esc(d.name)}</b><div class="row"><span>دفع</span>${money(paid(p))}</div><div class="row"><span>عليه</span><b class="red">${money(owed(p))}</b></div></div>`}).join('');
+}
+function render(){
+ $('view').innerHTML=tab==='home'?home():tab==='report'?report():tab==='records'?list('cars')+list('drivers')+backup():list(tab);
+ $('nav').innerHTML=[['home','الرئيسية'],['pays','الدفعات'],['exps','المصروفات'],['report','الملخص'],['records','السجلات']].map(([k,n])=>`<button data-tab="${k}" ${k===tab?'aria-current="page"':''}>${n}</button>`).join('');
+}
+function form(k,id){
+ const x=id?find(k,id):{date:today()};
+ if(!id&&(k==='pays'&&(!D.drivers.length||!D.cars.length)||k==='exps'&&!D.cars.length)){$('msg').textContent='سجّل السيارات والسائقين أولاً.';tab='records';render();return}
+ $('msg').textContent='';
+ const field=([n,l,t])=>{
+  let c;
+  if(Array.isArray(t)||t==='cars'||t==='drivers'){const o=Array.isArray(t)?t.map(v=>[v,v]):D[t].map(r=>[r.id,r.plate||r.name]);c=`<select name="${n}">${o.map(([v,s])=>`<option value="${esc(v)}" ${x[n]===v?'selected':''}>${esc(s)}</option>`).join('')}</select>`}
+  else c=`<input name="${n}" type="${t||'text'}" value="${esc(x[n])}" ${t==='number'?'step="0.01" min="0" inputmode="decimal"':''} ${['plate','name','date','amount'].includes(n)?'required':''}>`;
+  return `<label>${l}${c}</label>`};
+ const d=$('dlg');
+ d.innerHTML=`<form><h2>${id?'تعديل':'إضافة'} ${F[k][0]}</h2>${F[k][1].map(field).join('')}<div id="err" class="red"></div><div class="acts"><button class="main">حفظ</button><button type="button" id="no">إلغاء</button>${id?'<button type="button" id="del" class="red">حذف</button>':''}</div></form>`;
+ d.showModal();
+ $('no').onclick=()=>d.close();
+ if(id)$('del').onclick=e=>{
+  if(D.pays.concat(D.exps).some(r=>r.car===id||r.driver===id))return $('err').textContent='لا يمكن الحذف: توجد دفعات أو مصروفات مرتبطة به.';
+  if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='تأكيد الحذف';return}
+  d.close();save(()=>store.del(k,id));
+ };
+ d.querySelector('form').onsubmit=e=>{
+  e.preventDefault();
+  const v=Object.fromEntries(new FormData(e.target));
+  if('amount'in v)v.amount=+v.amount;
+  d.close();save(()=>store.set(k,id||Date.now().toString(36)+Math.random().toString(36).slice(2,6),v));
+ };
+}
+async function save(fn){$('msg').textContent='';try{await fn()}catch(e){$('msg').textContent='لم يُحفظ التغيير. تحقق من الاتصال ثم أعد المحاولة.'}}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const s=b.dataset;
+ if(s.tab){tab=s.tab;render();scrollTo(0,0)}
+ if(s.add)form(s.add);
+ if(s.edit)form(...s.edit.split(':'));
+ if(s.paid){const{id,...v}=find('pays',s.paid);save(()=>store.set('pays',id,{...v,status:'مدفوع'}))}
+});
+document.addEventListener('change',e=>{if(e.target.id==='month'&&e.target.value){month=e.target.value;render()}});
+function local(){
+ let ok=true;
+ try{const s=localStorage.getItem('taxi');if(s)Object.assign(D,JSON.parse(s))}catch(e){ok=false}
+ const put=()=>{localStorage.setItem('taxi',JSON.stringify(D));render()};
+ store={set:async(k,id,v)=>{D[k]=D[k].filter(x=>x.id!==id).concat({...v,id});put()},del:async(k,id)=>{D[k]=D[k].filter(x=>x.id!==id);put()}};
+ ready=ok;$('msg').textContent=ok?'البيانات محفوظة على هذا الجهاز فقط.':'تعذرت قراءة البيانات المحفوظة.';render();
+}
+const backup=()=>`<h2>النسخ الاحتياطي</h2><div class="acts"><button class="main" id="bk">حفظ نسخة</button><button id="rs">استرجاع نسخة</button></div><input type="file" id="file" accept=".json,application/json" hidden>`;
+document.addEventListener('click',e=>{
+ if(e.target.id==='rs')$('file').click();
+ if(e.target.id==='bk'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));a.download='taxi-backup-'+today()+'.json';a.click()}
+});
+const valid=v=>Object.keys(D).every(k=>Array.isArray(v[k])&&v[k].every(x=>/^[a-z0-9]+$/.test(x.id)&&(k!=='pays'&&k!=='exps'||typeof x.date==='string'&&Number.isFinite(x.amount))));
+document.addEventListener('change',async e=>{
+ if(e.target.id!=='file'||!e.target.files[0])return;
+ try{
+  const v=JSON.parse(await e.target.files[0].text());
+  if(!valid(v))throw 0;
+  if(!confirm('سيتم استبدال كل البيانات الحالية بالنسخة. هل تريد المتابعة؟'))return;
+  const n={cars:v.cars,drivers:v.drivers,pays:v.pays,exps:v.exps};
+  localStorage.setItem('taxi',JSON.stringify(n));Object.assign(D,n);ready=true;render();$('msg').textContent='تم استرجاع النسخة.';
+ }catch(x){$('msg').textContent='تعذر استرجاع هذا الملف.'}
+});
+local();
+navigator.storage?.persist?.();
+navigator.serviceWorker?.register('sw.js');
+</script></body></html>
